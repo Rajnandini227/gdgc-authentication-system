@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GDG Security Portal</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: #f8f9fa; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .auth-box { background: #ffffff; width: 100%; max-width: 380px; padding: 2.5rem; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); }
+        .tabs { display: flex; margin-bottom: 1.5rem; }
+        .tabs button { flex: 1; padding: 12px; background: none; border: none; font-size: 1rem; cursor: pointer; border-bottom: 2px solid #e0e0e0; color: #5f6368; font-weight: bold; }
+        .tabs button.active { color: #4285f4; border-bottom: 2px solid #4285f4; }
+        h2 { margin-bottom: 1.25rem; color: #202124; font-weight: 500; }
+        .field { margin-bottom: 1.25rem; }
+        .field label { display: block; margin-bottom: 6px; font-size: 0.85rem; color: #5f6368; font-weight: 500; }
+        .field input { width: 100%; padding: 10px; border: 1px solid #dadce0; border-radius: 4px; font-size: 0.95rem; }
+        .field input:focus { border-color: #4285f4; outline: none; }
+        .extra-actions { display: flex; justify-content: flex-end; margin-bottom: 1.25rem; }
+        .extra-actions a { font-size: 0.85rem; color: #1a73e8; text-decoration: none; }
+        button[type="submit"] { width: 100%; padding: 11px; background: #4285f4; color: white; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer; font-weight: bold; }
+        button[type="submit"]:hover { background: #1557b0; }
+        .feedback { margin-top: 1.25rem; text-align: center; font-size: 0.9rem; font-weight: 500; min-height: 20px; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+    <div class="auth-box">
+        <div class="tabs" id="auth-tabs">
+            <button id="btn-login" class="active" onclick="setView('login')">Login</button>
+            <button id="btn-signup" onclick="setView('signup')">Sign Up</button>
+        </div>
+
+        <form id="form-element" onsubmit="handleFormSubmit(event)">
+            <h2 id="title-text">Welcome Back</h2>
+            
+            <!-- Email Field -->
+            <div class="field" id="email-wrapper">
+                <label>Email Address</label>
+                <input type="email" id="email-field" required placeholder="you@college.edu">
+            </div>
+            
+            <!-- Password Field -->
+            <div class="field" id="password-wrapper">
+                <label>Password</label>
+                <input type="password" id="password-field" required placeholder="••••••••">
+            </div>
+
+            <!-- Verification OTP Field (Hidden Initially) -->
+            <div class="field" id="otp-wrapper" style="display: none;">
+                <label>Enter 6-Digit Verification Code</label>
+                <input type="text" id="otp-field" placeholder="123456" maxlength="6">
+            </div>
+
+            <!-- New Password Field (Hidden Initially) -->
+            <div class="field" id="new-password-wrapper" style="display: none;">
+                <label>Enter New Password</label>
+                <input type="password" id="new-password-field" placeholder="••••••••">
+            </div>
+            
+            <div class="extra-actions" id="forgot-wrapper">
+                <a href="#" onclick="setView('forgot')">Forgot Password?</a>
+            </div>
+
+            <button type="submit" id="action-btn">Sign In</button>
+            <p id="status-feedback" class="feedback"></p>
+        </form>
+    </div>
+
+    <script>
+        let currentView = 'login';
+        let generatedOTP = null;
+        let targetResetEmail = "";
+
+        function setView(view) {
+            currentView = view;
+            const title = document.getElementById('title-text');
+            const emailWrapper = document.getElementById('email-wrapper');
+            const passWrapper = document.getElementById('password-wrapper');
+            const otpWrapper = document.getElementById('otp-wrapper');
+            const newPassWrapper = document.getElementById('new-password-wrapper');
+            const forgotWrapper = document.getElementById('forgot-wrapper');
+            const actionBtn = document.getElementById('action-btn');
+            const feedback = document.getElementById('status-feedback');
+            const tabs = document.getElementById('auth-tabs');
+            
+            feedback.innerText = '';
+            tabs.style.display = 'flex';
+            document.getElementById('btn-login').classList.remove('active');
+            document.getElementById('btn-signup').classList.remove('active');
+
+            emailWrapper.style.display = 'block';
+            passWrapper.style.display = 'block';
+            otpWrapper.style.display = 'none';
+            newPassWrapper.style.display = 'none';
+            forgotWrapper.style.display = 'none';
+
+            if (view === 'login') {
+                document.getElementById('btn-login').classList.add('active');
+                title.innerText = 'Welcome Back';
+                forgotWrapper.style.display = 'flex';
+                actionBtn.innerText = 'Sign In';
+            } else if (view === 'signup') {
+                document.getElementById('btn-signup').classList.add('active');
+                title.innerText = 'Create Account';
+                actionBtn.innerText = 'Register';
+            } else if (view === 'forgot') {
+                tabs.style.display = 'none';
+                title.innerText = 'Reset Password';
+                passWrapper.style.display = 'none';
+                actionBtn.innerText = 'Generate & Send Verification Code';
+            } else if (view === 'verify-otp') {
+                tabs.style.display = 'none';
+                title.innerText = 'Verify Identity';
+                emailWrapper.style.display = 'none';
+                passWrapper.style.display = 'none';
+                otpWrapper.style.display = 'block';
+                newPassWrapper.style.display = 'block';
+                actionBtn.innerText = 'Update Password';
+            }
+        }
+
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            
+            const email = document.getElementById('email-field').value.trim();
+            const password = document.getElementById('password-field').value;
+            const enteredOTP = document.getElementById('otp-field').value.trim();
+            const newPassword = document.getElementById('new-password-field').value;
+            
+            let mockDatabase = JSON.parse(localStorage.getItem('gdg_users')) || [];
+
+            if (currentView === 'signup') {
+                if (password.length < 6) return showFeedback("Password must be >= 6 characters.", "#db4437");
+                if (mockDatabase.find(u => u.email === email)) return showFeedback("Account already exists!", "#db4437");
+
+                mockDatabase.push({ email, password });
+                localStorage.setItem('gdg_users', JSON.stringify(mockDatabase));
+                showFeedback("Registration successful! Switch to Login.", "#0f9d58");
+            }
+
+            else if (currentView === 'login') {
+                const user = mockDatabase.find(u => u.email === email);
+                if (!user || user.password !== password) return showFeedback("Invalid email or password.", "#db4437");
+
+                showFeedback("Access granted! Session active.", "#0f9d58");
+                alert("Logged in successfully!");
+            }
+
+            else if (currentView === 'forgot') {
+                const user = mockDatabase.find(u => u.email === email);
+                if (!user) return showFeedback("No account found with this email.", "#db4437");
+
+                // Generate a real random 6-digit code
+                generatedOTP = Math.floor(100000 + Math.random() * 900000).toString();
+                targetResetEmail = email;
+
+                // --- 🚀 THE NO-SERVER EMAIL TRICK ---
+                // We format a standard "mailto:" link that triggers the system's email application
+                const subject = encodeURIComponent("GDG Auth Portal - Password Reset Code");
+                const body = encodeURIComponent(`Hello,\n\nYour security verification code is: ${generatedOTP}\n\nPlease enter this code back into the web portal to reset your password.`);
+                
+                // Open the user's local mail client pre-filled!
+                window.location.href = `mailto:${targetResetEmail}?subject=${subject}&body=${body}`;
+
+                showFeedback("Opening your mail client... <br><small style='color:#666;'>If your app doesn't open, use code: <strong>" + generatedOTP + "</strong></small>", "#4285f4");
+                
+                // Transition to the verification screen after a short delay
+                setTimeout(() => setView('verify-otp'), 2500);
+            }
+
+            else if (currentView === 'verify-otp') {
+                if (enteredOTP !== generatedOTP) return showFeedback("Incorrect verification code.", "#db4437");
+                if (newPassword.length < 6) return showFeedback("New password must be >= 6 characters.", "#db4437");
+
+                // Save updated password back to memory
+                mockDatabase = mockDatabase.map(user => {
+                    if (user.email === targetResetEmail) user.password = newPassword;
+                    return user;
+                });
+                localStorage.setItem('gdg_users', JSON.stringify(mockDatabase));
+
+                showFeedback("Password updated safely! Redirecting...", "#0f9d58");
+                setTimeout(() => setView('login'), 2000);
+            }
+        }
+
+        function showFeedback(text, color) {
+            const feedback = document.getElementById('status-feedback');
+            feedback.style.color = color;
+            feedback.innerHTML = text; // Allowed for small safe text injection
+        }
+    </script>
+</body>
+</html>
